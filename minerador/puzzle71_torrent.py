@@ -120,9 +120,12 @@ SUBMIT_SECS = 2 * 3600         # log ranges every 2 hours
 CHECKPOINT  = "keyminer.json"
 LOG_CSV     = "tested_ranges.csv"
 
-# Central server base URL (e.g. https://YOUR-SITE.netlify.app/api). Empty = CSV only.
+# Central server base URL. Defaults to the public KeyMiner server so the program
+# syncs tested ranges out of the box; override with the PUZZLE71_SERVER env var,
+# or set it to "" to work offline (CSV only).
 # NEVER put a GitHub token in here: see the note at the bottom of the file.
-SERVER_URL  = os.environ.get("PUZZLE71_SERVER", "").strip().rstrip("/")
+DEFAULT_SERVER = "https://keyminer.netlify.app/api"
+SERVER_URL  = os.environ.get("PUZZLE71_SERVER", DEFAULT_SERVER).strip().rstrip("/")
 SUBMIT_URL  = (SERVER_URL + "/submit") if SERVER_URL else ""
 RANGES_URL  = (SERVER_URL + "/ranges") if SERVER_URL else ""
 
