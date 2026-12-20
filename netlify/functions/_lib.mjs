@@ -1,6 +1,7 @@
 // Shared helpers for the Puzzle #71 central server (Netlify Functions).
 // Range bounds are handled as HEX STRINGS (no "0x"), because the keys exceed
 // JavaScript's safe integer limit (2^53) — we use BigInt internally.
+import { getStore } from "@netlify/blobs";
 
 export const BLOCK = 262144;
 const LOW  = 1n << 70n;
@@ -83,4 +84,28 @@ export async function writeGitHubRanges(faixas) {
   if (sha) body.sha = sha;
   const p = await fetch(api, { method: "PUT", headers, body: JSON.stringify(body) });
   if (!p.ok) throw new Error(`github write failed ${p.status}: ${await p.text()}`);
+}
+
+// Take everything buffered in Blobs, merge with what is committed, write ONE commit
+// to GitHub (only if changed), then clear the buffer. Used by the scheduled flush
+// and by the manual "publish" endpoint.
+export async function flushPending() {
+  const store = getStore("pending");
+  const { blobs } = await store.list();
+  const committed = await readGitHubRanges();
+  let all = [...committed];
+  const keys = [];
+  for (const b of blobs) {
+    const o = await store.get(b.key, { type: "json" });
+    if (o && Array.isArray(o.faixas)) all = all.concat(o.faixas);
+    keys.push(b.key);
+  }
+  const merged = mergeHex(all);
+  let committedChanged = false;
+  if (merged.length !== committed.length || JSON.stringify(merged) !== JSON.stringify(committed)) {
+    await writeGitHubRanges(merged);
+    committedChanged = true;
+  }
+  for (const k of keys) await store.delete(k);
+  return { flushed: keys.length, total: merged.length, committed: committedChanged };
 }
