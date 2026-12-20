@@ -89,7 +89,11 @@
     "found": "*** ENCONTRO LA CLAVE DEL PUZZLE #71 ***",
     "saved": "Progreso guardado: {t} claves probadas, {n} rango(s) registrado(s).",
     "region_done": "Region totalmente probada. Use --regiao para elegir otra.",
-    "bye": "Terminado."
+    "bye": "Terminado.",
+    "menu_title": "Como quieres buscar?",
+    "menu_pool": "Entrar en la franja de la pool 28-29% (recomendado)",
+    "menu_free": "Buscar libremente - elegir una region",
+    "menu_region": "Region (ej.: 89-90): "
   },
   "zh": {
     "name": "Zhongwen",
@@ -117,7 +121,11 @@
     "found": "*** 找到了 PUZZLE #71 的密钥 ***",
     "saved": "进度已保存：已测试 {t} 个密钥，记录了 {n} 个区间。",
     "region_done": "该区域已全部测试。用 --regiao 选择另一个。",
-    "bye": "完成。"
+    "bye": "完成。",
+    "menu_title": "你想怎么搜索？",
+    "menu_pool": "加入矿池区段 28-29%（推荐）",
+    "menu_free": "自由搜索 - 选择一个区域",
+    "menu_region": "区域（例如 89-90）："
   },
   "ja": {
     "name": "Nihongo",
@@ -145,7 +153,11 @@
     "found": "*** PUZZLE #71 の鍵を発見 ***",
     "saved": "進捗を保存：{t} 鍵をテスト、{n} 範囲を記録。",
     "region_done": "この領域はすべてテスト済み。--regiao で別の領域を選んでください。",
-    "bye": "完了。"
+    "bye": "完了。",
+    "menu_title": "どのように探しますか？",
+    "menu_pool": "プール帯 28-29% に参加（推奨）",
+    "menu_free": "自由に探索 - 領域を選ぶ",
+    "menu_region": "領域（例: 89-90）: "
   },
   "de": {
     "name": "Deutsch",
@@ -173,7 +185,11 @@
     "found": "*** SCHLUESSEL VON PUZZLE #71 GEFUNDEN ***",
     "saved": "Fortschritt gespeichert: {t} Schluessel getestet, {n} Bereich(e) protokolliert.",
     "region_done": "Region vollstaendig getestet. Nutzen Sie --regiao fuer eine andere.",
-    "bye": "Fertig."
+    "bye": "Fertig.",
+    "menu_title": "Wie moechtest du suchen?",
+    "menu_pool": "Dem Pool-Band 28-29% beitreten (empfohlen)",
+    "menu_free": "Frei suchen - eine Region waehlen",
+    "menu_region": "Region (z. B. 89-90): "
   },
   "fr": {
     "name": "Francais",
@@ -201,7 +217,11 @@
     "found": "*** CLE DU PUZZLE #71 TROUVEE ***",
     "saved": "Progression sauvegardee : {t} cles testees, {n} plage(s) enregistree(s).",
     "region_done": "Region entierement testee. Utilisez --regiao pour en choisir une autre.",
-    "bye": "Termine."
+    "bye": "Termine.",
+    "menu_title": "Comment voulez-vous chercher ?",
+    "menu_pool": "Rejoindre la bande de la pool 28-29% (recommande)",
+    "menu_free": "Chercher librement - choisir une region",
+    "menu_region": "Region (ex. : 89-90) : "
   },
   "ru": {
     "name": "Russkiy",
@@ -229,7 +249,11 @@
     "found": "*** НАЙДЕН КЛЮЧ PUZZLE #71 ***",
     "saved": "Прогресс сохранён: проверено {t} ключей, записано {n} диапазон(ов).",
     "region_done": "Регион полностью проверен. Используйте --regiao для выбора другого.",
-    "bye": "Готово."
+    "bye": "Готово.",
+    "menu_title": "Как вы хотите искать?",
+    "menu_pool": "Войти в полосу пула 28-29% (рекомендуется)",
+    "menu_free": "Свободный поиск - выбрать область",
+    "menu_region": "Область (напр. 89-90): "
   },
   "hi": {
     "name": "Hindi",
@@ -257,7 +281,11 @@
     "found": "*** PUZZLE #71 की कुंजी मिल गई ***",
     "saved": "प्रगति सहेजी गई: {t} कुंजियाँ परखीं, {n} श्रेणी दर्ज।",
     "region_done": "यह क्षेत्र पूरी तरह परखा गया। दूसरा चुनने के लिए --regiao का उपयोग करें।",
-    "bye": "पूर्ण।"
+    "bye": "पूर्ण।",
+    "menu_title": "आप कैसे खोजना चाहते हैं?",
+    "menu_pool": "पूल बैंड 28-29% में शामिल हों (अनुशंसित)",
+    "menu_free": "स्वतंत्र रूप से खोजें - एक क्षेत्र चुनें",
+    "menu_region": "क्षेत्र (जैसे 89-90): "
   },
   "ar": {
     "name": "Arabi",
@@ -285,7 +313,11 @@
     "found": "*** تم العثور على مفتاح PUZZLE #71 ***",
     "saved": "تم حفظ التقدم: {t} مفتاح مُختبَر، {n} نطاق مُسجَّل.",
     "region_done": "تم اختبار المنطقة بالكامل. استخدم --regiao لاختيار أخرى.",
-    "bye": "تم."
+    "bye": "تم.",
+    "menu_title": "كيف تريد البحث؟",
+    "menu_pool": "الانضمام إلى نطاق المجمع 28-29% (موصى به)",
+    "menu_free": "البحث بحرية - اختر منطقة",
+    "menu_region": "المنطقة (مثال: 89-90): "
   },
   "bn": {
     "name": "Bangla",
@@ -313,7 +345,11 @@
     "found": "*** PUZZLE #71 এর কী পাওয়া গেছে ***",
     "saved": "অগ্রগতি সংরক্ষিত: {t}টি কী পরীক্ষা, {n}টি পরিসর নথিভুক্ত।",
     "region_done": "অঞ্চলটি সম্পূর্ণ পরীক্ষিত। অন্যটি বেছে নিতে --regiao ব্যবহার করুন।",
-    "bye": "সম্পন্ন।"
+    "bye": "সম্পন্ন।",
+    "menu_title": "আপনি কীভাবে খুঁজতে চান?",
+    "menu_pool": "পুল ব্যান্ড 28-29%-এ যোগ দিন (প্রস্তাবিত)",
+    "menu_free": "স্বাধীনভাবে খুঁজুন - একটি অঞ্চল বেছে নিন",
+    "menu_region": "অঞ্চল (যেমন 89-90): "
   },
   "id": {
     "name": "Indonesia",
@@ -341,7 +377,11 @@
     "found": "*** KUNCI PUZZLE #71 DITEMUKAN ***",
     "saved": "Kemajuan disimpan: {t} kunci diuji, {n} rentang dicatat.",
     "region_done": "Wilayah sepenuhnya diuji. Gunakan --regiao untuk memilih lain.",
-    "bye": "Selesai."
+    "bye": "Selesai.",
+    "menu_title": "Bagaimana Anda ingin mencari?",
+    "menu_pool": "Gabung pita pool 28-29% (disarankan)",
+    "menu_free": "Cari bebas - pilih wilayah",
+    "menu_region": "Wilayah (mis. 89-90): "
   },
   "it": {
     "name": "Italiano",
@@ -369,7 +409,11 @@
     "found": "*** TROVATA LA CHIAVE DEL PUZZLE #71 ***",
     "saved": "Progresso salvato: {t} chiavi testate, {n} intervallo/i registrati.",
     "region_done": "Regione completamente testata. Usa --regiao per sceglierne un'altra.",
-    "bye": "Fatto."
+    "bye": "Fatto.",
+    "menu_title": "Come vuoi cercare?",
+    "menu_pool": "Unisciti alla banda della pool 28-29% (consigliato)",
+    "menu_free": "Cerca liberamente - scegli una regione",
+    "menu_region": "Regione (es. 89-90): "
   },
   "ko": {
     "name": "Hangugeo",
@@ -397,7 +441,11 @@
     "found": "*** PUZZLE #71 키를 찾았습니다 ***",
     "saved": "진행 저장됨: {t}개 키 테스트, {n}개 구간 기록.",
     "region_done": "이 영역은 모두 테스트됨. --regiao 로 다른 영역을 선택하세요.",
-    "bye": "완료."
+    "bye": "완료.",
+    "menu_title": "어떻게 검색하시겠어요?",
+    "menu_pool": "풀 구간 28-29% 참여 (권장)",
+    "menu_free": "자유롭게 검색 - 영역 선택",
+    "menu_region": "영역 (예: 89-90): "
   },
   "tr": {
     "name": "Turkce",
@@ -425,7 +473,11 @@
     "found": "*** PUZZLE #71 ANAHTARI BULUNDU ***",
     "saved": "Ilerleme kaydedildi: {t} anahtar test edildi, {n} aralik kaydedildi.",
     "region_done": "Bolge tamamen test edildi. Baska biri icin --regiao kullanin.",
-    "bye": "Bitti."
+    "bye": "Bitti.",
+    "menu_title": "Nasil aramak istersin?",
+    "menu_pool": "Havuz bandina katil 28-29% (onerilen)",
+    "menu_free": "Serbestce ara - bir bolge sec",
+    "menu_region": "Bolge (or. 89-90): "
   },
   "vi": {
     "name": "Tieng Viet",
@@ -453,7 +505,11 @@
     "found": "*** DA TIM THAY KHOA PUZZLE #71 ***",
     "saved": "Da luu tien do: {t} khoa da thu, {n} khoang duoc ghi.",
     "region_done": "Vung da duoc kiem tra het. Dung --regiao de chon vung khac.",
-    "bye": "Xong."
+    "bye": "Xong.",
+    "menu_title": "Ban muon tim the nao?",
+    "menu_pool": "Tham gia dai pool 28-29% (khuyen nghi)",
+    "menu_free": "Tim tu do - chon mot vung",
+    "menu_region": "Vung (vd. 89-90): "
   },
   "pl": {
     "name": "Polski",
@@ -481,7 +537,11 @@
     "found": "*** ZNALEZIONO KLUCZ PUZZLE #71 ***",
     "saved": "Postep zapisany: przetestowano {t} kluczy, zapisano {n} zakres(ow).",
     "region_done": "Region w pelni przetestowany. Uzyj --regiao, aby wybrac inny.",
-    "bye": "Gotowe."
+    "bye": "Gotowe.",
+    "menu_title": "Jak chcesz szukac?",
+    "menu_pool": "Dolacz do pasma puli 28-29% (zalecane)",
+    "menu_free": "Szukaj swobodnie - wybierz region",
+    "menu_region": "Region (np. 89-90): "
   },
   "uk": {
     "name": "Ukrainska",
@@ -509,7 +569,11 @@
     "found": "*** ЗНАЙДЕНО КЛЮЧ PUZZLE #71 ***",
     "saved": "Прогрес збережено: перевірено {t} ключів, записано {n} діапазон(ів).",
     "region_done": "Регіон повністю перевірено. Використайте --regiao для іншого.",
-    "bye": "Готово."
+    "bye": "Готово.",
+    "menu_title": "Як ви хочете шукати?",
+    "menu_pool": "Приєднатися до смуги пулу 28-29% (рекомендовано)",
+    "menu_free": "Вільний пошук - вибрати область",
+    "menu_region": "Область (напр. 89-90): "
   },
   "fa": {
     "name": "Farsi",
@@ -537,7 +601,11 @@
     "found": "*** کلید PUZZLE #71 پیدا شد ***",
     "saved": "پیشرفت ذخیره شد: {t} کلید آزمایش شد، {n} بازه ثبت شد.",
     "region_done": "این ناحیه کاملاً آزمایش شد. برای انتخاب دیگری از --regiao استفاده کنید.",
-    "bye": "انجام شد."
+    "bye": "انجام شد.",
+    "menu_title": "چگونه می‌خواهید جستجو کنید؟",
+    "menu_pool": "پیوستن به باند استخر 28-29% (توصیه‌شده)",
+    "menu_free": "جستجوی آزاد - یک ناحیه انتخاب کنید",
+    "menu_region": "ناحیه (مثلا: 89-90): "
   },
   "th": {
     "name": "Thai",
@@ -565,6 +633,10 @@
     "found": "*** พบกุญแจของ PUZZLE #71 ***",
     "saved": "บันทึกความคืบหน้า: ทดสอบ {t} กุญแจ บันทึก {n} ช่วง",
     "region_done": "ทดสอบพื้นที่นี้ครบแล้ว ใช้ --regiao เพื่อเลือกพื้นที่อื่น",
-    "bye": "เสร็จสิ้น"
+    "bye": "เสร็จสิ้น",
+    "menu_title": "คุณต้องการค้นหาอย่างไร?",
+    "menu_pool": "เข้าร่วมแถบพูล 28-29% (แนะนำ)",
+    "menu_free": "ค้นหาอิสระ - เลือกพื้นที่",
+    "menu_region": "พื้นที่ (เช่น 89-90): "
   }
 }
