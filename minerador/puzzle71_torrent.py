@@ -312,6 +312,7 @@ def in_intervals(ivs, b):
 # Worker: tests a full block incrementally
 # ===========================================================================
 def worker(in_q, out_q, found):
+    STEP = 20000      # report partial progress this often (keys) -> smooth live display
     while True:
         item = in_q.get()
         if item is None:
@@ -319,23 +320,29 @@ def worker(in_q, out_q, found):
         idx = item
         i0, i1 = block_key_bounds(idx)
         if found.value:
-            out_q.put((idx, 0)); continue
-        pt = scalar_mul(i0)
-        n = 0
-        for k in range(i0, i1):
-            if found.value:
-                break
-            if h160_point(pt) == TARGET_H160:
-                found.value = 1
-                msg = ("\n\n*** FOUND THE PUZZLE #71 KEY ***\n"
-                       f"Key (hex)     : {format(k, 'x')}\n"
-                       f"Key (decimal) : {k}\n"
-                       f"Address       : {TARGET_ADDRESS}\n")
-                print(msg); alerta(msg)
-                break
-            pt = point_add(pt, G)
-            n += 1
-        out_q.put((idx, n))
+            out_q.put(("d", idx, 0)); continue
+        try:
+            pt = scalar_mul(i0)
+            delta = 0
+            for k in range(i0, i1):
+                if found.value:
+                    break
+                if h160_point(pt) == TARGET_H160:
+                    found.value = 1
+                    msg = ("\n\n*** FOUND THE PUZZLE #71 KEY ***\n"
+                           f"Key (hex)     : {format(k, 'x')}\n"
+                           f"Key (decimal) : {k}\n"
+                           f"Address       : {TARGET_ADDRESS}\n")
+                    print(msg); alerta(msg)
+                    break
+                pt = point_add(pt, G)
+                delta += 1
+                if delta >= STEP:
+                    out_q.put(("p", idx, delta)); delta = 0
+            out_q.put(("d", idx, delta))
+        except Exception:
+            import traceback
+            out_q.put(("e", idx, traceback.format_exc()))
 
 # ===========================================================================
 # State / checkpoint
@@ -595,7 +602,8 @@ def main():
     inflight = set()
     MAXQ = ncpu * 3
 
-    last = st["chaves_testadas"]; last_print = 0; last_save = 0
+    last = st["chaves_testadas"]; last_print = 0; last_save = 0; last_time = 0
+    cur_block = lo_b
     esgotado = False
     try:
         while found.value == 0:
@@ -621,14 +629,22 @@ def main():
             got = False
             while time.time() < t_end:
                 try:
-                    idx, n = out_q.get(timeout=0.2)
+                    msg = out_q.get(timeout=0.2)
                 except Exception:
                     continue
                 got = True
-                inflight.discard(idx)
-                run_set.add(idx); pend_blocks.add(idx)
+                kind = msg[0]
+                if kind == "e":                       # a worker hit an error
+                    inflight.discard(msg[1])
+                    print(f"  (worker error on block {msg[1]}: {msg[2].strip().splitlines()[-1]})")
+                    continue
+                idx = msg[1]; n = msg[2]
+                cur_block = idx
                 st["chaves_testadas"] += n
                 st["fase_chaves"] += n
+                if kind == "d":                       # block finished
+                    inflight.discard(idx)
+                    run_set.add(idx); pend_blocks.add(idx)
                 if args.modo == "pool" and st["fase_chaves"] >= QUOTA_KEYS:
                     nome = FASES[st["fase"]][0]
                     prox = 1 if st["fase"] == 3 else st["fase"] + 1
@@ -644,12 +660,15 @@ def main():
             now = time.time()
             if now - last_print >= 1.0:
                 tot = st["chaves_testadas"]
-                rate = (tot - last) / max(now - (last_print or now - 1), 1e-9)
-                last = tot; last_print = now
+                dt = (now - last_time) if last_time else 1.0
+                rate = (tot - last) / max(dt, 1e-9)
+                last = tot; last_time = now; last_print = now
+                band_keys = (hi_b - lo_b) * BLOCK
+                pct = (tot / band_keys * 100) if band_keys else 0.0
                 nm = phase_name(st) if args.modo == "pool" else "free"
-                print(f"  phase {st['fase']}({nm}) cycle {st['ciclo']} | "
-                      f"tested {tot:,} | {rate:,.0f} keys/s | "
-                      f"ranges {len(st['faixas_testadas'])}", flush=True)
+                print(f"  {pct:.8f}%  |  block {cur_block - lo_b:,}  |  "
+                      f"tested {tot:,}  |  {rate:,.0f} keys/s  |  phase {st['fase']}({nm}) cycle {st['ciclo']}",
+                      flush=True)
 
             if now - last_save >= 5:
                 if run_set:
