@@ -312,7 +312,7 @@ def in_intervals(ivs, b):
 # Worker: tests a full block incrementally
 # ===========================================================================
 def worker(in_q, out_q, found):
-    STEP = 20000      # report partial progress this often (keys) -> smooth live display
+    STEP = 5000       # report partial progress this often (keys) -> smooth live display
     while True:
         item = in_q.get()
         if item is None:
