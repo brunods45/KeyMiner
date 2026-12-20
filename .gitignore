@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+
+# Local runtime files (per-user, not for the repo)
+keyminer.json
+keyminer.json.tmp
+tested_ranges.csv
+.consent_ok
+ACHEI.txt
+FOUND_PUZZLE71.txt

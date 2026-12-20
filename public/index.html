@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle 71 — Central server</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.55;color:#1a1a1a}
+  code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+  a{color:#0b61d6}
+</style>
+</head>
+<body>
+<h1>Puzzle 71 — Central server</h1>
+<p>This small service collects the <strong>tested ranges</strong> of a transparent,
+collaborative search for Bitcoin Puzzle #71, and publishes the merged list to GitHub
+every 2 hours so nobody repeats the same work.</p>
+<ul>
+  <li><code>GET /api/ranges</code> — the full merged list of tested ranges (what the
+      program downloads to skip tested blocks).</li>
+  <li><code>POST /api/submit</code> — a program submits the ranges it tested.</li>
+</ul>
+<p>No private key and no personal data are collected — only numeric range bounds.
+Whoever finds the key keeps the entire prize. See the project on GitHub.</p>
+</body>
+</html>

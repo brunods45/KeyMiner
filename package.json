@@ -1,0 +1,10 @@
+{
+  "name": "puzzle71-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Central server (Netlify Functions) for the Puzzle #71 transparent search: receives tested ranges, serves the merged list, and commits to GitHub every 2 hours.",
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}
