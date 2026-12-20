@@ -347,7 +347,7 @@ def default_state(modo, regiao):
         "fase": 1, "fase_chaves": 0, "ciclo": 0,
         "cursor_base": lo_b, "centro_step": 0, "p3_cursor": None,
         "chaves_testadas": 0, "faixas_testadas": [],
-        "ultimo_envio": time.time(),
+        "ultimo_envio": time.time(), "historico_enviado": False,
     }
 
 def load_state(modo, regiao):
@@ -427,10 +427,11 @@ def phase_name(st):
 # ===========================================================================
 # Logging ranges (local CSV always; central server if configured)
 # ===========================================================================
-def registrar_faixas(st, pend_blocks):
-    if not pend_blocks:
+def enviar_intervalos(st, ivs):
+    """Write intervals to the local CSV and (if configured) POST them to the server.
+    ivs are [start_block, end_block) pairs in global block-index space."""
+    if not ivs:
         return
-    ivs = blocks_to_intervals(pend_blocks)
     novo = not os.path.exists(LOG_CSV)
     try:
         with open(LOG_CSV, "a", encoding="utf-8") as f:
@@ -457,6 +458,11 @@ def registrar_faixas(st, pend_blocks):
             print(f"  ranges sent to the central server ({len(ivs)} interval(s)).")
         except Exception as ex:
             print(f"  (warning: server submit failed, kept only in local CSV: {ex})")
+
+def registrar_faixas(st, pend_blocks):
+    if not pend_blocks:
+        return
+    enviar_intervalos(st, blocks_to_intervals(pend_blocks))
 
 def baixar_centrais(st):
     """Download the central list of already-tested ranges and merge it locally,
@@ -553,6 +559,15 @@ def main():
     regiao = "28-29" if args.modo == "pool" else args.regiao
     st = load_state(args.modo, regiao)
     lo_b, hi_b = region_blocks(regiao)
+
+    # One-time: push ranges this machine tested BEFORE it had a server configured,
+    # so your earlier work is counted too (not just blocks tested from now on).
+    if SUBMIT_URL and not st.get("historico_enviado"):
+        if st["faixas_testadas"]:
+            print("  sending your previously-tested ranges to the central (one-time sync)...")
+            enviar_intervalos(st, st["faixas_testadas"])
+        st["historico_enviado"] = True
+        save_state(st)
 
     # Pull the central list once at startup so we immediately skip tested blocks.
     if RANGES_URL:
