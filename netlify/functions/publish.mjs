@@ -5,6 +5,10 @@
 import { json, flushPending } from "./_lib.mjs";
 
 export default async (req) => {
+  // GET = safe diagnostic: tells you whether ADMIN_KEY reached the server (no value shown).
+  if (req.method === "GET") {
+    return json({ adminKeyConfigured: !!process.env.ADMIN_KEY });
+  }
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const key = req.headers.get("x-admin-key");
   if (!process.env.ADMIN_KEY || key !== process.env.ADMIN_KEY) {
