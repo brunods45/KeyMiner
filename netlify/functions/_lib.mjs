@@ -44,17 +44,36 @@ export function mergeHex(pairs) {
   return out.map(([s, e]) => [s.toString(16), e.toString(16)]);
 }
 
-// Read the committed ranges.json from GitHub (public raw; no token needed).
+// Read the committed ranges.json from GitHub. Uses the authenticated contents API
+// when a token is present (always fresh — no CDN cache, so flush never merges against
+// a stale copy); falls back to the public raw URL otherwise.
 export async function readGitHubRanges() {
   const owner = process.env.GH_OWNER, repo = process.env.GH_REPO;
   const branch = process.env.GH_BRANCH || "main";
   const path = process.env.GH_PATH || "server/ranges.json";
+  const token = process.env.GITHUB_TOKEN;
   if (!owner || !repo) return [];
   try {
-    const url = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`;
-    const r = await fetch(url, { cache: "no-store" });
-    if (r.status !== 200) return [];
-    const j = await r.json();
+    let text;
+    if (token) {
+      const api = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${branch}`;
+      const r = await fetch(api, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "User-Agent": "puzzle71-server",
+          Accept: "application/vnd.github.raw+json",
+        },
+        cache: "no-store",
+      });
+      if (r.status !== 200) return [];
+      text = await r.text();
+    } else {
+      const url = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${path}`;
+      const r = await fetch(url, { cache: "no-store" });
+      if (r.status !== 200) return [];
+      text = await r.text();
+    }
+    const j = JSON.parse(text);
     return Array.isArray(j.faixas) ? j.faixas : [];
   } catch {
     return [];
