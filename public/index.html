@@ -3,24 +3,180 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Puzzle 71 — Central server</title>
+<title>KeyMiner — Puzzle #71 progress</title>
 <style>
-  body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.55;color:#1a1a1a}
-  code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
-  a{color:#0b61d6}
+  :root{
+    --bg:#0d1117; --card:#161b22; --line:#30363d; --txt:#e6edf3;
+    --muted:#8b949e; --accent:#2ea043; --accent2:#58a6ff; --warn:#d29922;
+  }
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);
+       color:var(--txt);margin:0;line-height:1.55}
+  .wrap{max-width:860px;margin:0 auto;padding:32px 18px 64px}
+  h1{font-size:1.7rem;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 28px}
+  .lang{float:right;font-size:.85rem}
+  .lang a{color:var(--accent2);cursor:pointer;text-decoration:none;margin-left:8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        padding:20px 22px;margin-bottom:18px}
+  .barlabel{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+  .barlabel .pct{font-size:1.5rem;font-weight:700;color:var(--accent)}
+  .bar{height:18px;background:#0b0f14;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#3fb950);
+         width:0;transition:width .6s ease}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .stat .n{font-size:1.35rem;font-weight:700}
+  .stat .k{color:var(--muted);font-size:.82rem;text-transform:uppercase;letter-spacing:.04em}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .note{color:var(--muted);font-size:.9rem}
+  .warn{color:var(--warn)}
+  details{margin-top:6px}
+  summary{cursor:pointer;color:var(--accent2)}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.82rem}
+  td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:600}
+  a.btn{display:inline-block;color:var(--accent2);text-decoration:none;border:1px solid var(--line);
+        padding:8px 14px;border-radius:8px;margin-top:4px}
+  .foot{color:var(--muted);font-size:.82rem;margin-top:26px;text-align:center}
+  #err{color:var(--warn)}
 </style>
 </head>
 <body>
-<h1>Puzzle 71 — Central server</h1>
-<p>This small service collects the <strong>tested ranges</strong> of a transparent,
-collaborative search for Bitcoin Puzzle #71, and publishes the merged list to GitHub
-every 2 hours so nobody repeats the same work.</p>
-<ul>
-  <li><code>GET /api/ranges</code> — the full merged list of tested ranges (what the
-      program downloads to skip tested blocks).</li>
-  <li><code>POST /api/submit</code> — a program submits the ranges it tested.</li>
-</ul>
-<p>No private key and no personal data are collected — only numeric range bounds.
-Whoever finds the key keeps the entire prize. See the project on GitHub.</p>
+<div class="wrap">
+  <div class="lang"><span data-t="lang">Language</span>:
+    <a onclick="setLang('en')">EN</a><a onclick="setLang('pt')">PT</a></div>
+  <h1>KeyMiner</h1>
+  <p class="sub" data-t="sub">Live progress of the transparent, collaborative search for Bitcoin Puzzle&nbsp;#71.</p>
+
+  <div class="card">
+    <div class="barlabel">
+      <span data-t="poolband">Pool band swept (28%–29%)</span>
+      <span class="pct" id="pct">—</span>
+    </div>
+    <div class="bar"><i id="fill"></i></div>
+    <p class="note" id="bandnote" style="margin:12px 0 0"></p>
+  </div>
+
+  <div class="grid">
+    <div class="stat"><div class="n mono" id="s_keys">—</div><div class="k" data-t="keystested">Keys tested</div></div>
+    <div class="stat"><div class="n mono" id="s_ranges">—</div><div class="k" data-t="ranges">Ranges merged</div></div>
+    <div class="stat"><div class="n mono" id="s_blocks">—</div><div class="k" data-t="blocks">Blocks done</div></div>
+    <div class="stat"><div class="n" id="s_updated">—</div><div class="k" data-t="updated">Last update</div></div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <p id="err"></p>
+    <p class="note" data-t="honest"></p>
+    <details>
+      <summary data-t="showranges">Show tested ranges (hex)</summary>
+      <table><thead><tr><th>#</th><th data-t="start">Start</th><th data-t="end">End</th><th data-t="count">Keys</th></tr></thead>
+        <tbody id="rows"></tbody></table>
+    </details>
+    <p style="margin-top:16px">
+      <a class="btn" href="https://github.com/brunods45/KeyMiner" target="_blank" rel="noopener" data-t="download">Download the program on GitHub</a>
+    </p>
+  </div>
+
+  <p class="foot">
+    <span data-t="noprivate">No private keys and no personal data are collected — only numeric range bounds. Whoever finds the key keeps the entire prize.</span><br>
+    <span class="mono" id="apiline"></span>
+  </p>
+</div>
+
+<script>
+const API = "/api/ranges";
+const LOW = 1n << 70n;           // puzzle #71 range start (2^70)
+const SPAN = 1n << 70n;          // size of the whole puzzle range (2^71 - 2^70)
+const BAND_START = LOW + SPAN * 28n / 100n;
+const BAND_END   = LOW + SPAN * 29n / 100n;
+const BAND_SIZE  = BAND_END - BAND_START;
+const BLOCK = 262144n;
+
+const T = {
+  en:{lang:"Language",sub:"Live progress of the transparent, collaborative search for Bitcoin Puzzle #71.",
+    poolband:"Pool band swept (28%–29%)",keystested:"Keys tested",ranges:"Ranges merged",
+    blocks:"Blocks done",updated:"Last update",showranges:"Show tested ranges (hex)",
+    start:"Start",end:"End",count:"Keys",download:"Download the program on GitHub",
+    noprivate:"No private keys and no personal data are collected — only numeric range bounds. Whoever finds the key keeps the entire prize.",
+    honest:"Honest note: the 28–29% band alone holds about 1.18×10¹⁹ keys. Even at high speed this is astronomically unlikely to ever complete — this is a transparent lottery-style effort, not an investment.",
+    never:"no ranges tested yet — be the first to run the program",
+    bandfmt:p=>`That is ${p} of the pool band. The program also lets anyone search other regions freely.`},
+  pt:{lang:"Idioma",sub:"Progresso ao vivo da busca transparente e colaborativa do Bitcoin Puzzle #71.",
+    poolband:"Faixa da pool varrida (28%–29%)",keystested:"Chaves testadas",ranges:"Faixas mescladas",
+    blocks:"Blocos concluídos",updated:"Última atualização",showranges:"Ver faixas testadas (hex)",
+    start:"Início",end:"Fim",count:"Chaves",download:"Baixar o programa no GitHub",
+    noprivate:"Nenhuma chave privada e nenhum dado pessoal são coletados — apenas os limites numéricos das faixas. Quem achar a chave fica com o prêmio inteiro.",
+    honest:"Nota honesta: só a faixa 28–29% tem cerca de 1,18×10¹⁹ chaves. Mesmo em alta velocidade é astronomicamente improvável concluir — é um esforço transparente estilo loteria, não um investimento.",
+    never:"nenhuma faixa testada ainda — seja o primeiro a rodar o programa",
+    bandfmt:p=>`Isso é ${p} da faixa da pool. O programa também deixa qualquer um pesquisar outras regiões livremente.`},
+};
+let lang = localStorage.getItem("km_lang") || (navigator.language||"en").slice(0,2);
+if(!T[lang]) lang="en";
+
+function setLang(l){lang=T[l]?l:"en";localStorage.setItem("km_lang",lang);applyLang();render(last);}
+function applyLang(){
+  document.documentElement.lang=lang;
+  document.querySelectorAll("[data-t]").forEach(el=>{
+    const v=T[lang][el.dataset.t]; if(typeof v==="string") el.textContent=v;
+  });
+}
+function grp(bi){ // group digits of a BigInt
+  const s=bi.toString(); return s.replace(/\B(?=(\d{3})+(?!\d))/g, lang==="pt"?".":",");
+}
+function pctString(tested,size){
+  if(size===0n) return "0%";
+  // percent with high precision: tested/size*100, scaled by 1e18
+  const scaled = tested * 100n * 10n**18n / size; // = percent * 1e18
+  const num = Number(scaled) / 1e18;
+  if(num===0) return "0%";
+  if(num<0.000001) return num.toExponential(2).replace("e","×10^")+"%";
+  return num.toPrecision(3)+"%";
+}
+let last=null;
+async function load(){
+  try{
+    const r=await fetch(API+"?t="+Date.now());
+    const j=await r.json();
+    last=j; document.getElementById("err").textContent="";
+    render(j);
+  }catch(e){
+    document.getElementById("err").textContent="⚠ "+e;
+  }
+}
+function render(j){
+  if(!j){return;}
+  const faixas=(j.faixas||[]);
+  let total=0n, bandTested=0n;
+  const rows=[];
+  for(const [sh,eh] of faixas){
+    let s,e; try{ s=BigInt("0x"+sh); e=BigInt("0x"+eh);}catch{ continue; }
+    if(e<=s) continue;
+    total += e-s;
+    const os = s>BAND_START?s:BAND_START;
+    const oe = e<BAND_END?e:BAND_END;
+    if(oe>os) bandTested += oe-os;
+    rows.push([sh,eh,e-s]);
+  }
+  const p = pctString(bandTested, BAND_SIZE);
+  document.getElementById("pct").textContent = p;
+  let frac = Number(bandTested*1000000n/BAND_SIZE)/1000000*100; // for the bar width (visual)
+  document.getElementById("fill").style.width = Math.max(frac,bandTested>0n?0.5:0)+"%";
+  document.getElementById("s_keys").textContent = grp(total);
+  document.getElementById("s_ranges").textContent = grp(BigInt(faixas.length));
+  document.getElementById("s_blocks").textContent = grp(total/BLOCK);
+  document.getElementById("s_updated").textContent = j.updated ? new Date(j.updated).toLocaleString(lang) : "—";
+  document.getElementById("bandnote").textContent =
+     total>0n ? T[lang].bandfmt(p) : T[lang].never;
+  const tb=document.getElementById("rows"); tb.innerHTML="";
+  rows.slice(0,500).forEach((r,i)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${i+1}</td><td class="mono">${r[0]}</td><td class="mono">${r[1]}</td><td class="mono">${grp(r[2])}</td>`;
+    tb.appendChild(tr);
+  });
+  document.getElementById("apiline").textContent = location.origin+"/api/ranges";
+}
+applyLang(); load(); setInterval(load, 60000);
+</script>
 </body>
 </html>
