@@ -168,6 +168,23 @@ def h160_point(point):
     pub = (b"\x02" if y % 2 == 0 else b"\x03") + x.to_bytes(32, "big")
     return hashlib.new("ripemd160", hashlib.sha256(pub).digest()).digest()
 
+# ---------------------------------------------------------------------------
+# Optional fast engine: libsecp256k1 (the same C library Bitcoin Core uses),
+# via the 'coincurve' package. Produces identical results to the pure-Python
+# path above; it is only ~10x faster. If coincurve is not installed, the miner
+# transparently falls back to pure Python, so it still runs anywhere with no
+# compiler. To enable the fast path: pip install coincurve
+# ---------------------------------------------------------------------------
+try:
+    from coincurve import PublicKey as _CCPub
+    _CC_G = _CCPub.from_valid_secret((1).to_bytes(32, "big"))
+    HAVE_CC = True
+except Exception:
+    HAVE_CC = False
+
+def _h160_bytes(pub):
+    return hashlib.new("ripemd160", hashlib.sha256(pub).digest()).digest()
+
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 def _addr(point):
     payload = b"\x00" + h160_point(point)
@@ -322,23 +339,44 @@ def worker(in_q, out_q, found):
         if found.value:
             out_q.put(("d", idx, 0)); continue
         try:
-            pt = scalar_mul(i0)
             delta = 0
-            for k in range(i0, i1):
-                if found.value:
-                    break
-                if h160_point(pt) == TARGET_H160:
-                    found.value = 1
-                    msg = ("\n\n*** FOUND THE PUZZLE #71 KEY ***\n"
-                           f"Key (hex)     : {format(k, 'x')}\n"
-                           f"Key (decimal) : {k}\n"
-                           f"Address       : {TARGET_ADDRESS}\n")
-                    print(msg); alerta(msg)
-                    break
-                pt = point_add(pt, G)
-                delta += 1
-                if delta >= STEP:
-                    out_q.put(("p", idx, delta)); delta = 0
+            if HAVE_CC:
+                # Fast path: libsecp256k1 point add in C, incremental +G.
+                cur = _CCPub.from_valid_secret(i0.to_bytes(32, "big"))
+                k = i0
+                while k < i1:
+                    if found.value:
+                        break
+                    if _h160_bytes(cur.format(compressed=True)) == TARGET_H160:
+                        found.value = 1
+                        msg = ("\n\n*** FOUND THE PUZZLE #71 KEY ***\n"
+                               f"Key (hex)     : {format(k, 'x')}\n"
+                               f"Key (decimal) : {k}\n"
+                               f"Address       : {TARGET_ADDRESS}\n")
+                        print(msg); alerta(msg)
+                        break
+                    cur = _CCPub.combine_keys([cur, _CC_G])
+                    k += 1; delta += 1
+                    if delta >= STEP:
+                        out_q.put(("p", idx, delta)); delta = 0
+            else:
+                # Pure-Python fallback (no dependencies).
+                pt = scalar_mul(i0)
+                for k in range(i0, i1):
+                    if found.value:
+                        break
+                    if h160_point(pt) == TARGET_H160:
+                        found.value = 1
+                        msg = ("\n\n*** FOUND THE PUZZLE #71 KEY ***\n"
+                               f"Key (hex)     : {format(k, 'x')}\n"
+                               f"Key (decimal) : {k}\n"
+                               f"Address       : {TARGET_ADDRESS}\n")
+                        print(msg); alerta(msg)
+                        break
+                    pt = point_add(pt, G)
+                    delta += 1
+                    if delta >= STEP:
+                        out_q.put(("p", idx, delta)); delta = 0
             out_q.put(("d", idx, delta))
         except Exception:
             import traceback
@@ -588,6 +626,7 @@ def main():
         print(f"Pattern : base -> center -> random, {QUOTA_KEYS:,} keys each")
     print(f"{L('cores')}   : {ncpu}   | resuming: phase {st['fase']}, cycle {st['ciclo']}, "
           f"tested {st['chaves_testadas']:,}")
+    print(f"Engine  : {'libsecp256k1 (fast, ~10x)' if HAVE_CC else 'pure-python (install coincurve for ~10x)'}")
     print(L("stop"))
     print()
 
