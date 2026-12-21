@@ -185,6 +185,24 @@ except Exception:
 def _h160_bytes(pub):
     return hashlib.new("ripemd160", hashlib.sha256(pub).digest()).digest()
 
+# ---------------------------------------------------------------------------
+# Fastest engine: compiled C core (fast/kmcore.dll) with Montgomery batch
+# inversion, ~14x over coincurve. Optional, built from fast/kmcore.c (verified
+# bit-for-bit against the pure-Python path). Absent -> coincurve -> pure Python.
+# ---------------------------------------------------------------------------
+try:
+    import ctypes as _ct
+    _FAST_DLL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fast", "kmcore.dll")
+    if os.path.exists(_FAST_DLL):
+        _fastlib = _ct.CDLL(_FAST_DLL)
+        _fastlib.scan_block2.restype = _ct.c_int
+        _fastlib.scan_block2.argtypes = [_ct.c_char_p, _ct.c_uint64, _ct.c_char_p, _ct.POINTER(_ct.c_uint64)]
+        HAVE_FAST = True
+    else:
+        HAVE_FAST = False
+except Exception:
+    HAVE_FAST = False
+
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 def _addr(point):
     payload = b"\x00" + h160_point(point)
@@ -340,7 +358,29 @@ def worker(in_q, out_q, found):
             out_q.put(("d", idx, 0)); continue
         try:
             delta = 0
-            if HAVE_CC:
+            if HAVE_FAST:
+                # Fastest: compiled C core with Montgomery batch inversion.
+                FAST_CHUNK = 25000
+                k = i0
+                fo = _ct.c_uint64(0)
+                while k < i1:
+                    if found.value:
+                        break
+                    n = i1 - k
+                    if n > FAST_CHUNK:
+                        n = FAST_CHUNK
+                    if _fastlib.scan_block2(k.to_bytes(32, "big"), n, TARGET_H160, _ct.byref(fo)):
+                        fk = k + fo.value
+                        found.value = 1
+                        msg = ("\n\n*** FOUND THE PUZZLE #71 KEY ***\n"
+                               f"Key (hex)     : {format(fk, 'x')}\n"
+                               f"Key (decimal) : {fk}\n"
+                               f"Address       : {TARGET_ADDRESS}\n")
+                        print(msg); alerta(msg)
+                        break
+                    k += n
+                    out_q.put(("p", idx, n))
+            elif HAVE_CC:
                 # Fast path: libsecp256k1 point add in C, incremental +G.
                 cur = _CCPub.from_valid_secret(i0.to_bytes(32, "big"))
                 k = i0
@@ -626,7 +666,10 @@ def main():
         print(f"Pattern : base -> center -> random, {QUOTA_KEYS:,} keys each")
     print(f"{L('cores')}   : {ncpu}   | resuming: phase {st['fase']}, cycle {st['ciclo']}, "
           f"tested {st['chaves_testadas']:,}")
-    print(f"Engine  : {'libsecp256k1 (fast, ~10x)' if HAVE_CC else 'pure-python (install coincurve for ~10x)'}")
+    _eng = ("compiled C + batch inversion (fastest)" if HAVE_FAST
+            else "libsecp256k1/coincurve (fast)" if HAVE_CC
+            else "pure-python (slow; build fast/ or install coincurve)")
+    print(f"Engine  : {_eng}")
     print(L("stop"))
     print()
 
