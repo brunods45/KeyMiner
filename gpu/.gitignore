@@ -1,0 +1,6 @@
+# arquivos gerados em execucao (nao versionar)
+keyminer_gpu.json
+gpu_tested_ranges.csv
+ACHOU_71.txt
+__pycache__/
+*.pyc

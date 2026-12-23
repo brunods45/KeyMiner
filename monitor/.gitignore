@@ -1,0 +1,5 @@
+# arquivos gerados em execucao (nao versionar)
+monitor_carteira.log
+PARAR.flag
+__pycache__/
+*.pyc

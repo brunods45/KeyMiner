@@ -77,6 +77,60 @@ It saves progress to `keyminer.json` and logs the ranges you tested to
 
 ---
 
+## GPU mining on AMD (`gpu/`) — much faster
+
+The project now has a **GPU miner written from scratch in OpenCL** (`gpu/`), so **AMD
+Radeon** cards (and any OpenCL GPU) can take part. All the secp256k1 math — 256-bit field
+arithmetic, the elliptic curve, and the SHA-256 + RIPEMD-160 hashes — runs **inside the
+card**; Python only feeds ranges and reads back hits. It plugs into the **same pool**
+(band 28%–29%, the same 3 modes, 1 billion keys each) and submits tested ranges to the
+same server.
+
+**How it evolved (measured on a Radeon RX 580, 32 CUs):**
+
+| Version | Speed |
+|---|---|
+| Pure-Python (CPU) | ~0.01–1 M keys/s |
+| GPU, naïve (one modular inverse per key) | ~0.9 M keys/s |
+| GPU + batch inversion, GRP=8 | ~9 M keys/s |
+| GPU + batch inversion, GRP=16 | ~16 M keys/s |
+| GPU + batch inversion, GRP=32 (default) | ~24 M keys/s |
+| GPU + batch inversion, GRP=64 | ~35 M keys/s |
+
+The key trick is **Montgomery batch inversion**: each GPU thread handles a group of keys
+and spends **one** modular inverse (the most expensive operation) on the whole group
+instead of one per key.
+
+**Get your AMD card mining (fast):**
+
+```
+# 1) You need the AMD GPU driver (it ships the OpenCL runtime) and Python 3.
+# 2) Install the Python <-> GPU bridge (prebuilt wheel, no compiler needed):
+pip install pyopencl numpy
+
+# 3) Prove it works end-to-end (finds the already-known key of Puzzle #70 on your GPU):
+python gpu/miner_gpu.py --teste
+
+# 4) Measure your card's speed:
+python gpu/miner_gpu.py --bench
+
+# 5) Mine the #71 pool on the GPU (band 28-29, 3 modes, submits to the server):
+python gpu/miner_gpu_pool.py
+```
+
+Want more speed? Raise `GRP` (8 → 16 → 32 → 64) in **both** `gpu/secp256k1.cl` (the
+`#define GRP`) and `gpu/miner_gpu_pool.py`. Bigger `GRP` is faster but the **first** kernel
+compile takes longer (it is cached afterwards). GRP=32 compiles in seconds and is a good
+default. See [`gpu/README.md`](gpu/README.md) for the full design, the verification of
+every stage, and notes on the AMD Polaris OpenCL compiler quirks we worked around.
+
+> Same honest warning as above: even ~35 M keys/s is **nothing** against 1.18 × 10²¹ keys.
+> Sweeping the whole #71 range at that rate would still take on the order of **a million
+> years**. This is engineering practice and a fun challenge — **not** a way to get rich.
+> Don't buy hardware expecting a return.
+
+---
+
 ## 20 languages
 
 The program is **English by default** and also speaks: Português, Español, 中文, 日本語,
