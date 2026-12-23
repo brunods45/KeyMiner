@@ -37,7 +37,8 @@ CSVLOG   = os.path.join(os.path.dirname(__file__), "gpu_tested_ranges.csv")
 
 # --- tamanho de trabalho da GPU ---
 NTH   = 1 << 15                       # threads
-STEPS = 24                            # passos por lancamento
+STEPS = 16                            # passos por lancamento (margem de TDR)
+INIT_CHUNK = 8192                     # threads por lancamento do setup (< 2s, evita TDR)
 STRIDE = NTH * GRP
 PER_LAUNCH = NTH * GRP * STEPS        # chaves por lancamento (~25 M)
 
@@ -59,6 +60,23 @@ _mf = cl.mem_flags
 _k_init   = cl.Kernel(_prg, "k_init")
 _k_expand = cl.Kernel(_prg, "k_expand")
 _k_grp    = cl.Kernel(_prg, "k_search_grp")
+_k_h160   = cl.Kernel(_prg, "k_h160")
+
+# puzzles JA RESOLVIDOS (chave -> endereco publico): o motor tem que reproduzir
+SOLVED = [
+    (1,  0x1,                  "1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH"),
+    (5,  0x15,                 "1E6NuFjCi27W5zoXg8TRdcSRq84zJeBW3k"),
+    (10, 0x202,                "1LeBZP5QCwwgXRtmVUvTVrraqPUokyLHqe"),
+    (15, 0x68f3,               "1QCbW9HWnwQWiQqVo5exhAnmfqKRrCRsvW"),
+    (20, 0xd2c55,              "1HsMJxNiV7TLxmoF6uJNkydxPFDog4NQum"),
+    (25, 0x1fa5ee5,            "15JhYXn6Mx3oF4Y7PcTAv2wVVAuCFFQNiP"),
+    (70, 0x349b84b6431a6c4ef1, "19YZECXj3SxEZMoUeJ1yiPsw8xANe7M7QR"),
+]
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+def _addr_h160(addr):
+    n = 0
+    for c in addr: n = n*58 + _B58.index(c)
+    return n.to_bytes(25, "big")[1:21]        # versao(1) + hash160(20) + checksum(4)
 
 def _pack256(x):
     return np.array([(x >> (32*i)) & 0xFFFFFFFF for i in range(8)], dtype=np.uint32)
@@ -93,10 +111,12 @@ def _setup(start):
     IX = cl.Buffer(_ctx, _mf.READ_WRITE, NTH*GRP*8*4)
     IY = cl.Buffer(_ctx, _mf.READ_WRITE, NTH*GRP*8*4)
     sb = cl.Buffer(_ctx, _mf.READ_ONLY|_mf.COPY_HOST_PTR, hostbuf=_pack256(start))
-    _k_init(_q,(NTH,),None, sb, np.uint32(GRP), IX, IY); _q.finish()
+    # k_init em pedacos (< 2s cada) para nao estourar o watchdog (TDR) do Windows
+    for off in range(0, NTH, INIT_CHUNK):
+        n = min(INIT_CHUNK, NTH - off)
+        _k_init(_q, (n,), None, sb, np.uint32(GRP), IX, IY, global_offset=(off,)); _q.finish()
     for j in range(1, GRP):
-        _k_expand(_q,(NTH,),None, IX, IY, np.uint32((j-1)*NTH), np.uint32(j*NTH))
-    _q.finish()
+        _k_expand(_q,(NTH,),None, IX, IY, np.uint32((j-1)*NTH), np.uint32(j*NTH)); _q.finish()
     return IX, IY
 
 _found = np.zeros(1, np.uint32); _fkey = np.zeros(8, np.uint32)
@@ -153,6 +173,24 @@ def save_state(st):
 # ===========================================================================
 FASES = ["base", "centro", "aleatorio"]
 
+def verificar_motor():
+    """Reproduz na GPU os puzzles ja resolvidos (chave -> endereco)."""
+    keys = [k for (_, k, _) in SOLVED]
+    K = np.empty(len(keys)*8, dtype=np.uint32)
+    for j, k in enumerate(keys): K[j*8:j*8+8] = _pack256(k)
+    kb = cl.Buffer(_ctx, _mf.READ_ONLY|_mf.COPY_HOST_PTR, hostbuf=K)
+    out = np.empty(len(keys)*5, dtype=np.uint32)
+    ob = cl.Buffer(_ctx, _mf.WRITE_ONLY, out.nbytes)
+    _k_h160(_q, (len(keys),), None, kb, ob)
+    cl.enqueue_copy(_q, out, ob); _q.finish()
+    ok = True
+    for j, (num, k, addr) in enumerate(SOLVED):
+        gpu = b"".join(int(out[j*5+i]).to_bytes(4, "little") for i in range(5))
+        bom = (gpu == _addr_h160(addr))
+        print(f"  puzzle #{num:<2} {addr} : {'OK' if bom else 'FALHOU'}")
+        ok = ok and bom
+    return ok
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true")
@@ -166,6 +204,12 @@ def main():
     print(f"alvo #71: {TARGET71_H160}")
     print(f"banda 28-29: [{LO_KEY:x} .. {HI_KEY:x})")
     print("="*70)
+
+    print("\nMotor: reproduzindo puzzles ja resolvidos na GPU...")
+    if not verificar_motor():
+        print("\n*** MOTOR FALHOU na verificacao — NAO vou minerar. ***")
+        return
+    print(">>> Motor verificado (7 puzzles resolvidos reproduzidos na GPU) <<<")
 
     st = load_state()
     t0 = time.time(); base_total = st["chaves_testadas"]
@@ -184,9 +228,23 @@ def main():
         print(f"\n>> modo '{nome}' (ciclo {st['ciclo']}): minerando "
               f"{QUOTA:,} chaves a partir de {inicio:x}")
         IX, IY = _setup(inicio)
-        start = inicio; feito = 0; achou = 0
+        start = inicio; feito = 0; achou = 0; faults = 0
         while feito < QUOTA:
+            t_l = time.time()
             achou = _launch(IX, IY, start)
+            dt_l = time.time() - t_l
+            # um lancamento real processa ~25 M chaves em ~0,5-1 s. Rapido demais
+            # = GPU resetada (TDR) sem processar: NAO conta e aborta se insistir.
+            if dt_l < 0.15:
+                faults += 1
+                if faults >= 3:
+                    print("\n\n*** GPU parou de processar (provavel reset/TDR do Windows). "
+                          "Abortando para NAO contar chaves nao testadas. ***")
+                    print("    Dica: feche programas que usam a GPU, ou aumente o tempo de "
+                          "TDR do Windows (TdrDelay). O progresso real esta salvo.")
+                    save_state(st); return
+                continue
+            faults = 0
             feito += PER_LAUNCH; start += PER_LAUNCH
             st["chaves_testadas"] += PER_LAUNCH
             el = time.time() - t0
@@ -201,7 +259,7 @@ def main():
                      "w").write(f"{key:x}\n")
                 save_state(st); return
             save_state(st)
-        # terminou o bilhao deste modo
+        # terminou o bilhao deste modo (de verdade) -> registra a faixa
         enviar([(inicio, inicio + QUOTA)])
         if nome == "base":   st["base_cur"]   = inicio + QUOTA
         if nome == "centro": st["centro_cur"] = inicio + QUOTA
