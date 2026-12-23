@@ -30,7 +30,7 @@ from datetime import datetime
 # Config
 # ---------------------------------------------------------------------------
 TARGET_ADDRESS = "1PWo3JeB9jrGwfHDNpdGK54CRas7fsVzXU"   # Puzzle #71
-PROC_MARCA     = "puzzle71_torrent"   # assinatura do processo do minerador
+PROC_MARCAS    = ["puzzle71_torrent", "miner_gpu"]  # assinaturas: CPU e GPU
 LOG_FILE       = "monitor_carteira.log"
 UA             = "keyminer-monitor/1.0"
 
@@ -94,9 +94,10 @@ def consultar():
 def encerrar_minerador():
     """Encontra e encerra o processo do minerador no Windows."""
     log(">>> ENCERRANDO O MINERADOR <<<")
+    cond = " -or ".join(f"$_.CommandLine -like '*{m}*'" for m in PROC_MARCAS)
     ps = (
         "Get-CimInstance Win32_Process | "
-        f"Where-Object {{ $_.CommandLine -like '*{PROC_MARCA}*' }} | "
+        f"Where-Object {{ {cond} }} | "
         "ForEach-Object { "
         "  Write-Output ('kill PID ' + $_.ProcessId); "
         "  Stop-Process -Id $_.ProcessId -Force "
