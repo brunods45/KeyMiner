@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 """
 KeyMiner GPU - modo POOL (integrado ao sistema do #71).
-Minera a faixa 28-29% na GPU (OpenCL) com inversao em lote, girando os 3 modos
-do projeto - base / centro / aleatorio, 1 bilhao de chaves cada - e enviando as
-faixas testadas pro servidor central (as mesmas da versao de CPU).
+Minera a faixa 28-29% na GPU (OpenCL) com inversao em lote, em modo ALEATORIO:
+fica 10 minutos em um ponto sorteado, depois pula para outro ponto, sempre
+PULANDO o que ja foi testado (cruza com o servidor + CSV local), ate fechar a
+faixa. Envia os trechos varridos pro servidor central (os mesmos da CPU).
 
-  python miner_gpu_pool.py            # minera (pool 28-29, 3 modos)
+  python miner_gpu_pool.py            # minera (pool 28-29, aleatorio, hops de 10 min)
   python miner_gpu_pool.py --reset    # zera o checkpoint da GPU
 
 Toda a matematica roda na placa; a CPU so orquestra.
@@ -160,8 +161,7 @@ def load_state():
         try:
             with open(CHECKPT, encoding="utf-8") as f: return json.load(f)
         except Exception: pass
-    return {"fase":0, "ciclo":0, "base_cur":LO_KEY, "centro_cur":CENTER,
-            "chaves_testadas":0}
+    return {"ciclo":0, "chaves_testadas":0, "ponto_atual":0}
 
 def save_state(st):
     tmp = CHECKPT + ".tmp"
@@ -171,7 +171,67 @@ def save_state(st):
 # ===========================================================================
 # loop principal
 # ===========================================================================
-FASES = ["base", "centro", "aleatorio"]
+HOP_SECONDS = 600                 # 10 minutos em cada ponto aleatorio
+CHUNK_EST   = 40_000_000_000      # folga p/ nao comecar um hop colado numa faixa testada
+
+def _parse_pairs_band(pairs):
+    """[["hex","hex"],...] -> [(s,e),...] recortado na banda 28-29."""
+    out = []
+    for p in pairs or []:
+        try:
+            s = int(str(p[0]).replace("0x", ""), 16)
+            e = int(str(p[1]).replace("0x", ""), 16)
+        except (ValueError, IndexError):
+            continue
+        s = max(s, LO_KEY); e = min(e, HI_KEY)
+        if s < e: out.append((s, e))
+    return out
+
+def _merge(iv):
+    iv = sorted(iv)
+    out = []
+    for s, e in iv:
+        if out and s <= out[-1][1]:
+            if e > out[-1][1]: out[-1][1] = e
+        else:
+            out.append([s, e])
+    return [(s, e) for s, e in out]
+
+def fetch_tested():
+    """Faixas ja testadas (servidor + CSV local), unidas e recortadas na banda."""
+    cov = []
+    if SERVER:
+        try:
+            with urllib.request.urlopen(SERVER + "/ranges", timeout=20) as r:
+                j = json.loads(r.read().decode("utf-8"))
+            cov += _parse_pairs_band(j.get("faixas", []))
+        except Exception as ex:
+            print(f"  (aviso: nao li as faixas do servidor: {ex})")
+    if os.path.exists(CSVLOG):
+        try:
+            with open(CSVLOG, encoding="utf-8") as f:
+                next(f, None)
+                rows = [ln.split(",")[:2] for ln in f if "," in ln]
+            cov += _parse_pairs_band(rows)
+        except Exception:
+            pass
+    return _merge(cov)
+
+def _overlaps(a, b, cov):
+    for s, e in cov:
+        if a < e and s < b: return True
+        if s >= b: break
+    return False
+
+def pick_random_start(cov):
+    """Ponto aleatorio na banda cujo trecho de ~1 hop nao cai em area ja testada."""
+    hi = HI_KEY - CHUNK_EST
+    if hi <= LO_KEY: return None
+    for _ in range(20000):
+        x = random.randrange(LO_KEY, hi)
+        if not _overlaps(x, x + CHUNK_EST, cov):
+            return x
+    return None
 
 def verificar_motor():
     """Reproduz na GPU os puzzles ja resolvidos (chave -> endereco)."""
@@ -199,7 +259,7 @@ def main():
         os.remove(CHECKPT); print("checkpoint da GPU zerado.")
 
     print("="*70)
-    print("KeyMiner GPU - modo POOL (faixa 28-29, 3 modos, 1 bilhao cada)")
+    print("KeyMiner GPU - modo POOL (faixa 28-29, ALEATORIO, hops de 10 min)")
     print(f"GPU: {_dev.name} | {_dev.max_compute_units} CUs | GRP={GRP}")
     print(f"alvo #71: {TARGET71_H160}")
     print(f"banda 28-29: [{LO_KEY:x} .. {HI_KEY:x})")
@@ -214,58 +274,61 @@ def main():
     st = load_state()
     t0 = time.time(); base_total = st["chaves_testadas"]
 
-    while True:
-        fase = st["fase"]
-        nome = FASES[fase]
-        if nome == "base":
-            inicio = st["base_cur"]
-        elif nome == "centro":
-            inicio = st["centro_cur"]
-        else:
-            inicio = random.randrange(LO_KEY, HI_KEY)
-        inicio = max(LO_KEY, min(inicio, HI_KEY - QUOTA))
+    cov = fetch_tested()
+    largura = HI_KEY - LO_KEY
+    testado = sum(e - s for s, e in cov)
+    print(f"\nbanda 28-29: ~{largura:,} chaves | ja testadas (pool): ~{testado:,} "
+          f"({testado/largura*100:.6f}%)")
+    print(f"modo: ALEATORIO - {HOP_SECONDS//60} min em cada ponto, pulando o que ja foi "
+          f"testado, ate fechar a faixa\n")
+    ultima_sync = time.time()
 
-        print(f"\n>> modo '{nome}' (ciclo {st['ciclo']}): minerando "
-              f"{QUOTA:,} chaves a partir de {inicio:x}")
+    while True:
+        inicio = pick_random_start(cov)
+        if inicio is None:
+            print("\n>>> Nao ha mais trechos nao testados na banda 28-29: faixa fechada. <<<")
+            return
+        st["ponto_atual"] = inicio; save_state(st)
+        print(f"\n>> ponto aleatorio {inicio:x} (hop {st['ciclo']}): "
+              f"minerando por {HOP_SECONDS//60} min")
         IX, IY = _setup(inicio)
-        start = inicio; feito = 0; achou = 0; faults = 0
-        while feito < QUOTA:
+        start = inicio; faults = 0; achou = 0; hop_t0 = time.time()
+        while time.time() - hop_t0 < HOP_SECONDS:
             t_l = time.time()
             achou = _launch(IX, IY, start)
             dt_l = time.time() - t_l
-            # um lancamento real processa ~25 M chaves em ~0,5-1 s. Rapido demais
-            # = GPU resetada (TDR) sem processar: NAO conta e aborta se insistir.
+            # lancamento real ~0,5-1 s. Rapido demais = GPU resetada (TDR) sem
+            # processar: NAO conta, registra so o que varreu de verdade e sai.
             if dt_l < 0.15:
                 faults += 1
                 if faults >= 3:
                     print("\n\n*** GPU parou de processar (provavel reset/TDR do Windows). "
                           "Abortando para NAO contar chaves nao testadas. ***")
-                    print("    Dica: feche programas que usam a GPU, ou aumente o tempo de "
-                          "TDR do Windows (TdrDelay). O progresso real esta salvo.")
+                    if start > inicio: enviar([(inicio, start)])
                     save_state(st); return
                 continue
             faults = 0
-            feito += PER_LAUNCH; start += PER_LAUNCH
+            start += PER_LAUNCH
             st["chaves_testadas"] += PER_LAUNCH
             el = time.time() - t0
             taxa = (st["chaves_testadas"] - base_total) / max(el,1e-9) / 1e6
-            print(f"  modo {nome} ciclo {st['ciclo']} | "
-                  f"{feito/QUOTA*100:5.1f}% do bilhao | total {st['chaves_testadas']:,} | "
-                  f"{taxa:6.1f} M/s", end="\r", flush=True)
+            resta = HOP_SECONDS - (time.time() - hop_t0)
+            print(f"  ponto {inicio:x} | faltam {resta:4.0f}s | trecho {start-inicio:,} | "
+                  f"total {st['chaves_testadas']:,} | {taxa:6.1f} M/s", end="\r", flush=True)
             if achou:
                 key = _unpack256(_fkey)
                 print(f"\n\n  *** ACHOU A CHAVE DO #71: {key:x} ***")
                 open(os.path.join(os.path.dirname(__file__),"ACHOU_71.txt"),
                      "w").write(f"{key:x}\n")
-                save_state(st); return
+                enviar([(inicio, start)]); save_state(st); return
             save_state(st)
-        # terminou o bilhao deste modo (de verdade) -> registra a faixa
-        enviar([(inicio, inicio + QUOTA)])
-        if nome == "base":   st["base_cur"]   = inicio + QUOTA
-        if nome == "centro": st["centro_cur"] = inicio + QUOTA
-        st["fase"] = (fase + 1) % 3
-        if st["fase"] == 0: st["ciclo"] += 1
-        save_state(st)
+        # fim dos 10 min -> registra o trecho varrido (de verdade) e pula p/ outro ponto
+        enviar([(inicio, start)])
+        cov = _merge(cov + [(inicio, start)])
+        st["ciclo"] += 1; save_state(st)
+        # a cada 30 min, re-sincroniza com o servidor (trechos de outros participantes)
+        if time.time() - ultima_sync > 1800:
+            cov = _merge(cov + fetch_tested()); ultima_sync = time.time()
 
 if __name__ == "__main__":
     try:
