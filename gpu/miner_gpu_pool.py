@@ -2,12 +2,18 @@
 # -*- coding: utf-8 -*-
 """
 KeyMiner GPU - modo POOL (integrado ao sistema do #71).
-Minera a faixa 28-29% na GPU (OpenCL) com inversao em lote, em modo ALEATORIO:
-fica 10 minutos em um ponto sorteado, depois pula para outro ponto, sempre
-PULANDO o que ja foi testado (cruza com o servidor + CSV local), ate fechar a
-faixa. Envia os trechos varridos pro servidor central (os mesmos da CPU).
 
-  python miner_gpu_pool.py            # minera (pool 28-29, aleatorio, hops de 10 min)
+METODOLOGIA (sondas fracionarias progressivas na banda 64%-83%):
+A faixa do #71 vai de 0 a 100%. A busca cobre a banda 64%..83% com SONDAS em
+posicoes fracionarias, afunilando por casa decimal:
+  - nivel 1: pontos de 0,1 em 0,1 %   (64,0 ; 64,1 ; 64,2 ; ... ; 83,0)
+  - nivel 2: pontos de 0,01 em 0,01 % (afunila uma casa a mais)
+  - nivel 3: pontos de 0,001 em 0,001 %
+Em cada ponto varre ~10 minutos de chaves, pula para o proximo ponto, sempre
+PULANDO o que ja foi testado (cruza com o servidor + CSV local). Envia os
+trechos varridos pro servidor central (os mesmos da CPU).
+
+  python miner_gpu_pool.py            # minera (banda 64-83, sondas fracionarias)
   python miner_gpu_pool.py --reset    # zera o checkpoint da GPU
 
 Toda a matematica roda na placa; a CPU so orquestra.
@@ -29,8 +35,25 @@ Gy = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
 GLOBAL_LOW  = 1 << 70
 GLOBAL_HIGH = (1 << 71) - 1
 GSPAN       = GLOBAL_HIGH - GLOBAL_LOW + 1
-QUOTA       = 1_000_000_000          # 1 bilhao de chaves por modo
-REGIAO      = "28-29"
+REGIAO      = "64-83"
+
+# --- banda e sondas fracionarias ---
+BANDA_LO_PCT = 64.0
+BANDA_HI_PCT = 83.0
+UNID         = 1_000_000          # 100% = 1.000.000 unidades (1 unid = 0,0001%)
+NIVEIS_UNID  = [1000, 100, 10]    # 0,1% -> 0,01% -> 0,001% (afunilando)
+NOME_NIVEL   = {1000: "0,1%", 100: "0,01%", 10: "0,001%"}
+
+def u_to_key(u):                  # u em unidades de 0,0001%
+    return GLOBAL_LOW + (GSPAN * u) // UNID
+LO_U   = round(BANDA_LO_PCT * 10000)
+HI_U   = round(BANDA_HI_PCT * 10000)
+LO_KEY = u_to_key(LO_U)
+HI_KEY = u_to_key(HI_U)
+
+def pontos_nivel(passo_u):
+    """Pontos (em unidades) da banda, de LO_U a HI_U, de passo_u em passo_u."""
+    return list(range(LO_U, HI_U + 1, passo_u))
 
 # servidor central (mesmo da versao de CPU); vazio = so local
 SERVER   = os.environ.get("PUZZLE71_SERVER", "https://keyminer.netlify.app/api").rstrip("/")
@@ -43,13 +66,7 @@ NTH   = 1 << 15                       # threads
 STEPS = 16                            # passos por lancamento (margem de TDR)
 INIT_CHUNK = 8192                     # threads por lancamento do setup (< 2s, evita TDR)
 STRIDE = NTH * GRP
-PER_LAUNCH = NTH * GRP * STEPS        # chaves por lancamento (~25 M)
-
-def pct_to_key(pct):
-    return GLOBAL_LOW + (GSPAN * int(pct)) // 100
-LO_KEY = pct_to_key(28)
-HI_KEY = pct_to_key(29)
-CENTER = (LO_KEY + HI_KEY) // 2
+PER_LAUNCH = NTH * GRP * STEPS        # chaves por lancamento (~16,7 M)
 
 # ===========================================================================
 # GPU
@@ -65,7 +82,7 @@ _k_expand = cl.Kernel(_prg, "k_expand")
 _k_grp    = cl.Kernel(_prg, "k_search_grp")
 _k_h160   = cl.Kernel(_prg, "k_h160")
 
-# puzzles JA RESOLVIDOS (chave -> endereco publico): o motor tem que reproduzir
+# puzzles JA RESOLVIDOS (chave -> endereco): o motor tem que reproduzir
 SOLVED = [
     (1,  0x1,                  "1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH"),
     (5,  0x15,                 "1E6NuFjCi27W5zoXg8TRdcSRq84zJeBW3k"),
@@ -171,13 +188,12 @@ def save_state(st):
     os.replace(tmp, CHECKPT)
 
 # ===========================================================================
-# loop principal
+# faixas ja testadas (para pular)
 # ===========================================================================
-HOP_SECONDS = 600                 # 10 minutos em cada ponto aleatorio
-CHUNK_EST   = 40_000_000_000      # folga p/ nao comecar um hop colado numa faixa testada
+HOP_SECONDS = 600                 # 10 minutos em cada ponto
 
 def _parse_pairs_band(pairs):
-    """[["hex","hex"],...] -> [(s,e),...] recortado na banda 28-29."""
+    """[["hex","hex"],...] -> [(s,e),...] recortado na banda 64-83."""
     out = []
     for p in pairs or []:
         try:
@@ -219,21 +235,12 @@ def fetch_tested():
             pass
     return _merge(cov)
 
-def _overlaps(a, b, cov):
+def _coberto(x, cov):
+    """O ponto x (inicio de uma sonda) ja esta dentro de um trecho testado?"""
     for s, e in cov:
-        if a < e and s < b: return True
-        if s >= b: break
+        if s <= x < e: return True
+        if s > x: break
     return False
-
-def pick_random_start(cov):
-    """Ponto aleatorio na banda cujo trecho de ~1 hop nao cai em area ja testada."""
-    hi = HI_KEY - CHUNK_EST
-    if hi <= LO_KEY: return None
-    for _ in range(20000):
-        x = random.randrange(LO_KEY, hi)
-        if not _overlaps(x, x + CHUNK_EST, cov):
-            return x
-    return None
 
 def verificar_motor():
     """Reproduz na GPU os puzzles ja resolvidos (chave -> endereco)."""
@@ -253,6 +260,44 @@ def verificar_motor():
         ok = ok and bom
     return ok
 
+# ===========================================================================
+# loop principal
+# ===========================================================================
+def minerar_ponto(inicio, rotulo, st, t0, base_total):
+    """Varre HOP_SECONDS a partir de 'inicio'. Retorna (achou, start_final)."""
+    IX, IY = _setup(inicio)
+    start = inicio; faults = 0; hop_t0 = time.time()
+    while time.time() - hop_t0 < HOP_SECONDS:
+        t_l = time.time()
+        achou = _launch(IX, IY, start)
+        dt_l = time.time() - t_l
+        # lancamento real ~0,5-1 s. Rapido demais = GPU resetada (TDR) sem
+        # processar: NAO conta, registra so o que varreu e sai.
+        if dt_l < 0.15:
+            faults += 1
+            if faults >= 3:
+                print("\n\n*** GPU parou de processar (provavel reset/TDR do Windows). "
+                      "Abortando para NAO contar chaves nao testadas. ***")
+                if start > inicio: enviar([(inicio, start)])
+                save_state(st); return None, start
+            continue
+        faults = 0
+        start += PER_LAUNCH
+        st["chaves_testadas"] += PER_LAUNCH
+        el = time.time() - t0
+        taxa = (st["chaves_testadas"] - base_total) / max(el,1e-9) / 1e6
+        resta = HOP_SECONDS - (time.time() - hop_t0)
+        print(f"  {rotulo} | faltam {resta:4.0f}s | trecho {start-inicio:,} | "
+              f"total {st['chaves_testadas']:,} | {taxa:6.1f} M/s", end="\r", flush=True)
+        if achou:
+            key = _unpack256(_fkey)
+            print(f"\n\n  *** ACHOU A CHAVE DO #71: {key:x} ***")
+            open(os.path.join(os.path.dirname(__file__),"ACHOU_71.txt"),
+                 "w").write(f"{key:x}\n")
+            enviar([(inicio, start)]); save_state(st); return True, start
+        save_state(st)
+    return False, start
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true")
@@ -261,10 +306,10 @@ def main():
         os.remove(CHECKPT); print("checkpoint da GPU zerado.")
 
     print("="*70)
-    print("KeyMiner GPU - modo POOL (faixa 28-29, ALEATORIO, hops de 10 min)")
+    print("KeyMiner GPU - modo POOL (banda 64-83%, sondas fracionarias progressivas)")
     print(f"GPU: {_dev.name} | {_dev.max_compute_units} CUs | GRP={GRP}")
     print(f"alvo #71: {TARGET71_H160}")
-    print(f"banda 28-29: [{LO_KEY:x} .. {HI_KEY:x})")
+    print(f"banda {BANDA_LO_PCT}%-{BANDA_HI_PCT}%: [{LO_KEY:x} .. {HI_KEY:x})")
     print("="*70)
 
     # antes de qualquer teste/mineracao: o #71 ja foi resolvido na rede?
@@ -288,58 +333,35 @@ def main():
     cov = fetch_tested()
     largura = HI_KEY - LO_KEY
     testado = sum(e - s for s, e in cov)
-    print(f"\nbanda 28-29: ~{largura:,} chaves | ja testadas (pool): ~{testado:,} "
-          f"({testado/largura*100:.6f}%)")
-    print(f"modo: ALEATORIO - {HOP_SECONDS//60} min em cada ponto, pulando o que ja foi "
-          f"testado, ate fechar a faixa\n")
+    print(f"\nbanda {BANDA_LO_PCT}-{BANDA_HI_PCT}%: ~{largura:,} chaves | ja testadas (pool): "
+          f"~{testado:,} ({testado/largura*100:.6f}%)")
+    print(f"metodo: SONDAS FRACIONARIAS - {HOP_SECONDS//60} min em cada ponto, afunilando "
+          f"por casa decimal, pulando o que ja foi testado\n")
     ultima_sync = time.time()
 
-    while True:
-        inicio = pick_random_start(cov)
-        if inicio is None:
-            print("\n>>> Nao ha mais trechos nao testados na banda 28-29: faixa fechada. <<<")
-            return
-        st["ponto_atual"] = inicio; save_state(st)
-        print(f"\n>> ponto aleatorio {inicio:x} (hop {st['ciclo']}): "
-              f"minerando por {HOP_SECONDS//60} min")
-        IX, IY = _setup(inicio)
-        start = inicio; faults = 0; achou = 0; hop_t0 = time.time()
-        while time.time() - hop_t0 < HOP_SECONDS:
-            t_l = time.time()
-            achou = _launch(IX, IY, start)
-            dt_l = time.time() - t_l
-            # lancamento real ~0,5-1 s. Rapido demais = GPU resetada (TDR) sem
-            # processar: NAO conta, registra so o que varreu de verdade e sai.
-            if dt_l < 0.15:
-                faults += 1
-                if faults >= 3:
-                    print("\n\n*** GPU parou de processar (provavel reset/TDR do Windows). "
-                          "Abortando para NAO contar chaves nao testadas. ***")
-                    if start > inicio: enviar([(inicio, start)])
-                    save_state(st); return
+    for passo_u in NIVEIS_UNID:
+        nome = NOME_NIVEL.get(passo_u, f"{passo_u}u")
+        print(f"\n>>> NIVEL {nome}: varrendo {BANDA_LO_PCT}%..{BANDA_HI_PCT}% de {nome} em "
+              f"{nome}, {HOP_SECONDS//60} min por ponto <<<")
+        for u in pontos_nivel(passo_u):
+            inicio = u_to_key(u)
+            if _coberto(inicio, cov):
                 continue
-            faults = 0
-            start += PER_LAUNCH
-            st["chaves_testadas"] += PER_LAUNCH
-            el = time.time() - t0
-            taxa = (st["chaves_testadas"] - base_total) / max(el,1e-9) / 1e6
-            resta = HOP_SECONDS - (time.time() - hop_t0)
-            print(f"  ponto {inicio:x} | faltam {resta:4.0f}s | trecho {start-inicio:,} | "
-                  f"total {st['chaves_testadas']:,} | {taxa:6.1f} M/s", end="\r", flush=True)
+            pct = u / UNID * 100
+            st["ponto_atual"] = inicio; save_state(st)
+            print(f"\n>> ponto {pct:.4f}% ({inicio:x}): minerando {HOP_SECONDS//60} min")
+            achou, start = minerar_ponto(inicio, f"{pct:.4f}%", st, t0, base_total)
+            if achou is None:          # TDR abortou
+                return
             if achou:
-                key = _unpack256(_fkey)
-                print(f"\n\n  *** ACHOU A CHAVE DO #71: {key:x} ***")
-                open(os.path.join(os.path.dirname(__file__),"ACHOU_71.txt"),
-                     "w").write(f"{key:x}\n")
-                enviar([(inicio, start)]); save_state(st); return
-            save_state(st)
-        # fim dos 10 min -> registra o trecho varrido (de verdade) e pula p/ outro ponto
-        enviar([(inicio, start)])
-        cov = _merge(cov + [(inicio, start)])
-        st["ciclo"] += 1; save_state(st)
-        # a cada 30 min, re-sincroniza com o servidor (trechos de outros participantes)
-        if time.time() - ultima_sync > 1800:
-            cov = _merge(cov + fetch_tested()); ultima_sync = time.time()
+                return
+            enviar([(inicio, start)])
+            cov = _merge(cov + [(inicio, start)])
+            st["ciclo"] += 1; save_state(st)
+            if time.time() - ultima_sync > 1800:
+                cov = _merge(cov + fetch_tested()); ultima_sync = time.time()
+
+    print("\n>>> Todos os niveis configurados foram varridos nesta banda. <<<")
 
 if __name__ == "__main__":
     try:

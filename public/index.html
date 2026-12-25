@@ -140,11 +140,11 @@
   <h2 data-t="prog_title">Live progress</h2>
   <div class="panel">
     <div class="barhead">
-      <span class="lab" data-t="prog_band">Pool band swept (28%–29%)</span>
+      <span class="lab" data-t="prog_band">Pool band swept (64%–83%)</span>
       <span class="pct"><span class="g" id="pct">—</span></span>
     </div>
     <div class="bar" id="bandmap"></div>
-    <div class="bandscale"><span>28%</span><span data-t="prog_center">center</span><span>29%</span></div>
+    <div class="bandscale"><span>64%</span><span data-t="prog_center">center</span><span>83%</span></div>
     <p class="note" id="bandnote"></p>
     <div class="stats">
       <div class="stat"><div class="n mono" id="s_keys">—</div><div class="k" data-t="prog_keys">Keys tested</div></div>
@@ -207,7 +207,7 @@
 <script>
 const API="/api/ranges";
 const LOW=1n<<70n, SPAN=1n<<70n;
-const BAND_START=LOW+SPAN*28n/100n, BAND_END=LOW+SPAN*29n/100n, BAND_SIZE=BAND_END-BAND_START;
+const BAND_START=LOW+SPAN*64n/100n, BAND_END=LOW+SPAN*83n/100n, BAND_SIZE=BAND_END-BAND_START;
 const BLOCK=262144n;
 let T={}, lang="en", last=null;
 
