@@ -66,8 +66,8 @@
   .bandscale{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-top:7px;letter-spacing:.04em}
   .note{color:var(--muted);font-size:.92rem;margin-top:12px}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:18px}
-  .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
-  .stat .n{font-size:1.5rem;font-weight:800}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+  .stat .n{font-size:clamp(1.05rem,2.3vw,1.5rem);font-weight:800;line-height:1.15;overflow-wrap:anywhere}
   .stat .k{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
   details{margin-top:18px}
   summary{cursor:pointer;color:var(--accent2);font-size:.92rem}
