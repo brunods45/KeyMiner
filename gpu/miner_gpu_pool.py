@@ -12,9 +12,11 @@ faixa. Envia os trechos varridos pro servidor central (os mesmos da CPU).
 
 Toda a matematica roda na placa; a CPU so orquestra.
 """
-import os, json, time, random, argparse, urllib.request
+import os, sys, json, time, random, argparse, urllib.request
 import numpy as np
 import pyopencl as cl
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import checar_rede
 
 GRP = 32   # tem que bater com o #define GRP do secp256k1.cl
 
@@ -264,6 +266,15 @@ def main():
     print(f"alvo #71: {TARGET71_H160}")
     print(f"banda 28-29: [{LO_KEY:x} .. {HI_KEY:x})")
     print("="*70)
+
+    # antes de qualquer teste/mineracao: o #71 ja foi resolvido na rede?
+    if checar_rede.bloquear_se_resolvido():
+        try:
+            open(os.path.join(os.path.dirname(__file__), "RESOLVIDO_71.txt"),
+                 "w", encoding="utf-8").write("puzzle 71 resolvido (moedas movidas)\n")
+        except OSError:
+            pass
+        return
 
     print("\nMotor: reproduzindo puzzles ja resolvidos na GPU...")
     if not verificar_motor():

@@ -413,7 +413,12 @@ __kernel void k_expand(__global uint *IX, __global uint *IY,
     uint s=(src_off+g)*8, d=(dst_off+g)*8;
     u256 x,y,gx,gy;
     for(int i=0;i<8;i++){ x[i]=IX[s+i]; y[i]=IY[s+i]; gx[i]=GX[i]; gy[i]=GY[i]; }
-    u256 nx,ny; ec_add(nx,ny, x,y, gx,gy);
+    u256 nx,ny;
+    // Se o ponto == G (chave inicial 1), somar G e' DOBRAR: ec_add divide por
+    // (xG - xG)=0 e daria lixo. No #71 (chaves >= 2^70) isso nunca ocorre; so
+    // aparece se a varredura comecar na chave 1 (ex.: teste de puzzles baixos).
+    if(f_eq(x,gx)) ec_double(nx,ny, x,y);
+    else           ec_add(nx,ny, x,y, gx,gy);
     for(int i=0;i<8;i++){ IX[d+i]=nx[i]; IY[d+i]=ny[i]; }
 }
 
