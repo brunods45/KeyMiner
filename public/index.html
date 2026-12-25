@@ -69,6 +69,25 @@
   .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
   .stat .n{font-size:clamp(1.05rem,2.3vw,1.5rem);font-weight:800;line-height:1.15;overflow-wrap:anywhere}
   .stat .k{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+  .scanbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .btn-scan{padding:15px 30px;border-radius:14px;font-weight:800;font-size:1.05rem;border:none;cursor:pointer;
+      background:linear-gradient(90deg,#3ddc91,#6aa8ff);color:#06120c;transition:.2s}
+  .btn-scan:hover{filter:brightness(1.08);transform:translateY(-1px)}
+  .btn-scan.on{background:#2a1618;color:#ff8a8a;border:1px solid rgba(255,120,120,.35)}
+  .scanstatus{color:var(--muted);font-size:.92rem}
+  .scandot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muted);margin-right:7px;vertical-align:middle}
+  .scandot.live{background:var(--accent);box-shadow:0 0 0 0 rgba(110,231,168,.6);animation:pulse 1.6s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(110,231,168,.5)}70%{box-shadow:0 0 0 8px rgba(110,231,168,0)}100%{box-shadow:0 0 0 0 rgba(110,231,168,0)}}
+  .scanviz{margin-top:20px;border-top:1px solid var(--line);padding-top:18px}
+  .vizrow{display:flex;gap:12px;align-items:baseline;margin:6px 0;font-size:.92rem;flex-wrap:wrap}
+  .vizrow .mono{word-break:break-all}
+  .vizlab{min-width:84px;text-transform:uppercase;letter-spacing:.06em;font-size:.68rem;color:var(--muted)}
+  #scanAddr .hit{color:var(--accent);font-weight:800}
+  .vizmatch{font-size:.8rem;color:var(--muted);margin:4px 0 2px 96px}
+  .bits{display:grid;grid-template-columns:repeat(36,1fr);gap:3px;margin:12px 0;max-width:540px}
+  .bits span{aspect-ratio:1;border-radius:2px;background:rgba(255,255,255,.055);transition:background .08s}
+  .bits span.on{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  .vizkey{font-size:.72rem;color:var(--muted);word-break:break-all;opacity:.75}
   details{margin-top:18px}
   summary{cursor:pointer;color:var(--accent2);font-size:.92rem}
   table{width:100%;border-collapse:collapse;margin-top:12px;font-size:.8rem}
@@ -156,6 +175,33 @@
       <summary data-t="prog_ranges">Ranges</summary>
       <table><thead><tr><th>#</th><th>Start</th><th>End</th><th data-t="prog_keys">Keys</th></tr></thead><tbody id="rows"></tbody></table>
     </details>
+  </div>
+</section>
+
+<section id="scan" class="reveal">
+  <div class="kicker" data-t="scan_kicker">Scan in your browser</div>
+  <h2 data-t="scan_title">Help scan — right here in your browser</h2>
+  <p class="sub" style="margin-left:0;text-align:start" data-t="scan_intro">Click once and leave the tab open. Your browser scans real keys and sends the ranges it actually checked to the shared pool. No install, nothing to download.</p>
+  <div class="panel">
+    <div class="scanbar">
+      <button id="scanBtn" class="btn-scan" data-t="scan_start">Start scanning</button>
+      <span id="scanStatus" class="scanstatus"><span class="scandot" id="scanDot"></span><span id="scanStatusTxt" data-t="scan_idle">Stopped</span></span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="n mono" id="scanRate">—</div><div class="k" data-t="scan_rate">Keys / second</div></div>
+      <div class="stat"><div class="n mono" id="scanKeys">—</div><div class="k" data-t="scan_session">Keys this session</div></div>
+      <div class="stat"><div class="n mono" id="scanSent">—</div><div class="k" data-t="scan_sent">Keys sent to pool</div></div>
+    </div>
+    <div id="scanViz" class="scanviz" hidden>
+      <div class="vizrow"><span class="vizlab" data-t="scan_target">Target</span><span class="mono" id="scanTargetAddr">1PWo3JeB9jrGwfHDNpdGK54CRas7fsVzXU</span></div>
+      <div class="vizrow"><span class="vizlab" data-t="scan_your">Testing</span><span class="mono" id="scanAddr">—</span></div>
+      <div class="vizmatch" id="scanMatch"></div>
+      <div class="bits" id="scanBits"></div>
+      <div class="vizkey mono" id="scanKey">—</div>
+    </div>
+    <p class="note mono" id="scanRange"></p>
+    <p class="note" id="scanSelftest"></p>
+    <p class="note" data-t="scan_note">Honest note: a browser is thousands of times slower than a GPU, so one tab's contribution is small — but every verified range counts, and nothing is ever marked tested unless your browser truly checked it. Before counting anything, it reproduces 7 already-solved wallets to prove the engine is correct. For serious speed, download the program and use your GPU.</p>
   </div>
 </section>
 
@@ -281,6 +327,132 @@ async function init(){
   lang = (saved&&T[saved])?saved : (T[nav]?nav:"en");
   buildLangMenu(); applyLang(); loadRanges(); setInterval(loadRanges,60000);
 }
+// =========================================================================
+// Varredor no NAVEGADOR (worker)
+// =========================================================================
+const SCAN_LO = LOW + SPAN*28n/100n;       // 28%
+const SCAN_HI = LOW + SPAN*29n/100n;       // 29%
+const SCAN_MARGIN = 40000000000n;          // folga pra nao comecar colado numa faixa testada
+const TARGET71 = "f6f5431d25bbf7b12e8add9af5e3475c44a0a5b8";
+let scanWorker=null, scanning=false;
+let scanStart0=0n, scanLastEnd=0n, scanCurEnd=0n, scanSent=0n, scanSessKeys=0n;
+let scanSubmitTimer=null;
+
+function randBig(lo, hi){                   // BigInt aleatorio em [lo, hi)
+  const span=hi-lo; if(span<=0n) return lo;
+  const bytes=new Uint8Array(16); crypto.getRandomValues(bytes);
+  let r=0n; for(const b of bytes) r=(r<<8n)|BigInt(b);
+  return lo + (r % span);
+}
+function coveredAt(x){                       // x cai numa faixa ja testada?
+  const faixas=(last&&last.faixas)||[];
+  for(const [sh,eh] of faixas){ let s,e; try{s=BigInt("0x"+sh);e=BigInt("0x"+eh);}catch{continue;}
+    if(s<=x && x<e) return true; }
+  return false;
+}
+function pickScanStart(){
+  const hi=SCAN_HI-SCAN_MARGIN;
+  for(let i=0;i<400;i++){ const x=randBig(SCAN_LO,hi); if(!coveredAt(x)) return x; }
+  return randBig(SCAN_LO,hi);
+}
+function setScanStatus(key, live){
+  const d=T[lang]||T.en||{};
+  document.getElementById("scanStatusTxt").textContent=d[key]||key;
+  document.getElementById("scanDot").className="scandot"+(live?" live":"");
+}
+async function scanSubmit(finalFlush){
+  if(scanCurEnd<=scanLastEnd) return;
+  const faixa=[scanLastEnd.toString(16), scanCurEnd.toString(16)];
+  const prevEnd=scanLastEnd; scanLastEnd=scanCurEnd;
+  try{
+    await fetch("/api/submit",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({puzzle:71,modo:"navegador",regiao:"28-29",faixas:[faixa]})});
+    scanSent+=scanCurEnd-prevEnd;
+    document.getElementById("scanSent").textContent=grp(scanSent);
+  }catch(e){ scanLastEnd=prevEnd; }        // falhou: tenta de novo depois
+}
+function startScan(){
+  if(scanning) return;
+  scanStart0=pickScanStart(); scanLastEnd=scanStart0; scanCurEnd=scanStart0;
+  scanSent=0n; scanSessKeys=0n; scanning=true;
+  document.getElementById("scanBtn").classList.add("on");
+  const d=T[lang]||T.en||{};
+  document.getElementById("scanBtn").textContent=d.scan_stop||"Stop";
+  document.getElementById("scanRate").textContent="—";
+  document.getElementById("scanKeys").textContent="0";
+  document.getElementById("scanSent").textContent="0";
+  document.getElementById("scanRange").textContent="";
+  document.getElementById("scanSelftest").textContent="";
+  setScanStatus("scan_testing", true);
+  scanWorker=new Worker("scan-worker.js");
+  scanWorker.onmessage=onScanMsg;
+  scanWorker.onerror=(e)=>{ document.getElementById("scanSelftest").textContent="erro: "+e.message; stopScan(); };
+  scanWorker.postMessage({cmd:"start", startHex:scanStart0.toString(16), target:TARGET71});
+  scanSubmitTimer=setInterval(()=>scanSubmit(false), 60000);
+}
+function stopScan(){
+  if(!scanning) return; scanning=false;
+  try{ scanWorker.postMessage({cmd:"stop"}); }catch(e){}
+  if(scanSubmitTimer){ clearInterval(scanSubmitTimer); scanSubmitTimer=null; }
+  const d=T[lang]||T.en||{};
+  document.getElementById("scanBtn").classList.remove("on");
+  document.getElementById("scanBtn").textContent=d.scan_start||"Start scanning";
+  setScanStatus("scan_idle", false);
+}
+let bitsBuilt=false;
+function buildBits(){
+  if(bitsBuilt) return; bitsBuilt=true;
+  const g=document.getElementById("scanBits"); g.innerHTML="";
+  for(let i=0;i<72;i++) g.appendChild(document.createElement("span"));
+}
+function updateBits(keyHex){
+  const key=BigInt("0x"+keyHex);
+  const cells=document.getElementById("scanBits").children;
+  for(let i=0;i<72;i++){ const bit=(key>>BigInt(71-i))&1n; cells[i].classList.toggle("on", bit===1n); }
+}
+function renderAddr(addr, ml){
+  const el=document.getElementById("scanAddr");
+  if(ml>0){ el.innerHTML='<span class="hit">'+addr.slice(0,ml)+'</span>'+addr.slice(ml); }
+  else el.textContent=addr;
+  const d=T[lang]||T.en||{};
+  document.getElementById("scanMatch").textContent =
+    ml>1 ? ((d.scan_match||"leading characters matching")+": "+ml) : (d.scan_nomatch||"No match yet");
+}
+function onScanMsg(ev){
+  const m=ev.data||{}; const d=T[lang]||T.en||{};
+  if(m.type==="target"){
+    document.getElementById("scanTargetAddr").textContent=m.addr;
+  } else if(m.type==="sample"){
+    buildBits();
+    document.getElementById("scanViz").hidden=false;
+    document.getElementById("scanKey").textContent="0x"+m.keyHex;
+    updateBits(m.keyHex);
+    renderAddr(m.addr, m.matchLen);
+  } else if(m.type==="selftest"){
+    const el=document.getElementById("scanSelftest");
+    el.textContent=(m.ok?(d.scan_ok||"Engine verified: 7/7 solved wallets reproduced + search loop locks on a known key."):(d.scan_fail||"Self-test FAILED — not counting anything."));
+    el.style.color=m.ok?"var(--accent)":"#ff8a8a";
+    if(m.ok) setScanStatus("scan_running", true);
+  } else if(m.type==="tick"){
+    scanCurEnd=BigInt("0x"+m.endHex);
+    scanSessKeys=scanCurEnd-scanStart0;
+    document.getElementById("scanRate").textContent=grp(BigInt(Math.round(m.rate)));
+    document.getElementById("scanKeys").textContent=grp(scanSessKeys);
+    const sh=m.startHex.slice(0,10), eh=m.endHex.slice(0,10);
+    document.getElementById("scanRange").textContent=(d.scan_range||"Scanning")+": "+sh+"… → "+eh+"…";
+  } else if(m.type==="found"){
+    scanCurEnd=BigInt("0x"+m.keyHex)+1n;
+    document.getElementById("scanSelftest").textContent="*** "+(d.scan_found||"KEY FOUND")+": "+m.keyHex+" ***";
+    scanSubmit(true);
+  } else if(m.type==="stopped"){
+    scanSubmit(true);
+  } else if(m.type==="error"){
+    document.getElementById("scanSelftest").textContent="erro: "+m.msg; document.getElementById("scanSelftest").style.color="#ff8a8a";
+  }
+}
+const _sb=document.getElementById("scanBtn");
+if(_sb) _sb.onclick=()=>{ scanning?stopScan():startScan(); };
+
 // reveal on scroll
 new IntersectionObserver((es)=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add("in");}),{threshold:.12})
   .observe ? document.querySelectorAll(".reveal").forEach(el=>{
